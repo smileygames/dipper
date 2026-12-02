@@ -53,7 +53,8 @@ dipper は **Bash で実装された DDNS クライアント**です。
 以下のワンライナーでインストールできます。
 
 ```bash
-bash <( curl -fsSL https://github.com/smileygames/dipper/releases/download/v2.0/install.sh )
+bash <( curl -fsSL https://github.com/smileygames/dipper/releases/latest/download/install.sh )
+
 ```
 補足
 - systemd サービスとして登録されます
