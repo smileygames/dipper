@@ -38,37 +38,47 @@ ipv_check_api() {
 }
  
 id_accese() {
-    Zone_ID=$(curl -H "Authorization: Bearer ${API_token}" \
-                   -sS "$Url?name=${Zone}" |
-                   jq -r .result[0].id)
+    Zone_ID=$(curl -sS --max-time 30 \
+        -H "Authorization: Bearer ${API_token}" \
+        "$Url?name=${Zone}" |
+        jq -r '.result[0].id // empty')
 
-    Domain_ID=$(curl -H "Authorization: Bearer ${API_token}" \
-                     -sS "$Url/${Zone_ID}/dns_records?type=${record}&name=${Domain}" |
-                     jq -r .result[0].id)
+    if [[ -z "$Zone_ID" ]]; then
+        return 1
+    fi
+
+    Domain_ID=$(curl -sS --max-time 30 \
+        -H "Authorization: Bearer ${API_token}" \
+        "$Url/${Zone_ID}/dns_records?type=${record}&name=${Domain}" |
+        jq -r '.result[0].id // empty')
+
+    if [[ -z "$Domain_ID" ]]; then
+        return 1
+    fi
 }
 
 api_access() {
     local func_name=$1
     local record=$2
     local ip_adr=$3
-    local output exit_code
+    local output
 
-    id_accese
+    if ! id_accese; then
+        ./err_message.sh "curl" "$func_name" "${Service}[$Array_Num]: ID取得失敗 zone=${Zone} domain=${Domain} type=${record}"
+        return
+    fi
 
-    output=$(curl -X PATCH \
-                  -H "Authorization: Bearer ${API_token}" \
-                  -H "Content-Type: application/json" \
-                  -d "{\"name\":\"$Domain\",\"type\":\"$record\",\"content\":\"$ip_adr\"}" \
-                  -sS "$Url/${Zone_ID}/dns_records/${Domain_ID}")
+    output=$(curl -X PATCH -sS --max-time 30 \
+        -H "Authorization: Bearer ${API_token}" \
+        -H "Content-Type: application/json" \
+        -d "{\"name\":\"$Domain\",\"type\":\"$record\",\"content\":\"$ip_adr\"}" \
+        "$Url/${Zone_ID}/dns_records/${Domain_ID}" 2>&1)
 
-    exit_code=$?
-    if [[ "${exit_code}" != 0 ]]; then
-        ./err_message.sh "curl" "$func_name" "${Service}[$Array_Num]:: ${output}"
+    if [[ "$(jq -r '.success' <<< "$output" 2>/dev/null)" != "true" ]]; then
+        ./err_message.sh "curl" "$func_name" "${Service}[$Array_Num]: ${output}"
     else
         echo "Access successful ${Service} : domain=${Domain} type=${record} IP=${ip_adr}"
-        if [[ "${ip_adr}" != "update!" ]]; then
-            ./cache/count.sh "ddns_cache" "$(date "+%Y-%m-%d %H:%M:%S")  ${Service} : domain=${Domain} type=${record} IP=${ip_adr}"
-        fi
+        ./cache/count.sh "ddns_cache" "$(date "+%Y-%m-%d %H:%M:%S")  ${Service} : domain=${Domain} type=${record} IP=${ip_adr}"
     fi
 }
 
